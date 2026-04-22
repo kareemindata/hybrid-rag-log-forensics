@@ -21,20 +21,17 @@ A five-stage hybrid dense-sparse retrieval pipeline that turns **2M unstructured
 
 ## Architecture
 
-```
-Layer 1 — RETRIEVAL FRAMEWORK
-  BM25Fast        sparse, pruned vocab, NL-enriched         ~1ms/query
-  BGE-small-v1.5  dense, fine-tuned on 1383 HDFS triplets   FAISS index
-  Fusion          adaptive weighted, per-query-type alpha    +13.7% MAP
-
-Layer 2 — LLM GENERATION
-  Qwen2.5-7B-Instruct  4-bit NF4, grounded prompt, window-citation
-  Output                PATTERNS / ROOT CAUSE / COMPONENTS / OPERATIONS / SUMMARY
-```
+<p align="center">
+  <img src="assets/architecture.svg" alt="Hybrid RAG Pipeline Architecture" width="900">
+</p>
 
 ## Results
 
-### Retrieval (400-query balanced eval)
+### Retrieval Method Comparison (400-Query Balanced Eval)
+
+<p align="center">
+  <img src="assets/retrieval_comparison.png" alt="Retrieval Method Comparison" width="800">
+</p>
 
 | Method | MAP | vs BM25 |
 |--------|-----|---------|
@@ -43,13 +40,40 @@ Layer 2 — LLM GENERATION
 | TF-IDF-SVD | 0.3055 | +3.4% |
 | **Hybrid BGE-FT** | **0.3359** | **+13.7%** (p < 0.001) |
 
-### Generation (90-query RAG eval)
+### Per-Query-Type Breakdown
+
+<p align="center">
+  <img src="assets/per_query_type.png" alt="Per-Query-Type MAP Breakdown" width="750">
+</p>
+
+### 5-Stage RAG Pipeline Evaluation
+
+<p align="center">
+  <img src="assets/rag_stages.png" alt="5-Stage RAG Pipeline Evaluation" width="800">
+</p>
+
+### Generation Quality: BM25+LLM vs Full RAG
+
+<p align="center">
+  <img src="assets/generation_quality.png" alt="Generation Quality Comparison" width="750">
+</p>
 
 | Metric | BM25+LLM | Full RAG |
 |--------|----------|----------|
 | ROUGE-L | 0.1693 | **0.1831** |
 | Faithfulness | 0.886 | 0.878 |
+| Specificity | 0.516 | **0.543** |
 | Section Completeness | 0.942 | 0.931 |
+
+### Multi-Seed Robustness
+
+<p align="center">
+  <img src="assets/multi_seed.png" alt="Multi-Seed Robustness" width="800">
+</p>
+
+BGE-FT consistently outperforms BM25 across all 5 random seeds (paired t-test p < 0.001).
+
+---
 
 ## Quick Start
 
@@ -100,7 +124,9 @@ python app.py
 │       └── faithfulness.py    # Hallucination detection
 ├── scripts/
 │   ├── build_index.py        # Build indices from raw HDFS logs
-│   └── run_evaluation.py     # Run full evaluation
+│   ├── run_evaluation.py     # Run full evaluation
+│   └── gen_charts.py         # Generate README charts
+├── assets/                   # Architecture diagram & evaluation charts
 ├── data/examples/
 │   └── inference_demos.json  # Pre-generated SRE query results
 ├── docs/
