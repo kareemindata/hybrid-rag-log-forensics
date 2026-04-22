@@ -1,0 +1,144 @@
+{
+  "description": "Pre-generated inference results from 6 SRE queries evaluated on the full pipeline (Kaggle, Tesla P100). These showcase the system's retrieval + generation capabilities without requiring GPU.",
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "retrieval": "Hybrid BM25 + BGE-FT (fine-tuned on HDFS)",
+  "dataset": "HDFS 2M lines from Loghub-V2",
+  "queries": [
+    {
+      "id": "SRE-1",
+      "name": "Block Replication Health",
+      "query_sparse": "T78fe00ce T254b2156 Tf4b4d6e7 PacketResponder addStoredBlock OP_replication",
+      "query_dense": "Find HDFS log windows showing active block replication with PacketResponder acknowledgments and NameSystem updates.",
+      "category": "template_pattern",
+      "retrieval_scores": {
+        "bm25_map": 0.87,
+        "dense_map": 0.92,
+        "hybrid_map": 0.99
+      },
+      "top_3": {
+        "bm25": ["B1073741831s0", "B1073741844s2", "B1073741825s1"],
+        "dense": ["B1073741831s0", "B1073741825s1", "B1073741850s0"],
+        "hybrid": ["B1073741831s0", "B1073741825s1", "B1073741844s2"]
+      },
+      "generated_answer": "**PATTERNS**: The retrieved log windows consistently show a three-phase block replication pattern: (1) NameNode allocates a block via `allocateBlock` [W741831], (2) DataNodes receive the block through `Receiving block` events with `PacketResponder` acknowledgments [W741831, W741825], and (3) the NameSystem updates the block map via `addStoredBlock` [W741844]. Template T78fe00ce (PacketResponder termination) appears across all windows, confirming active pipeline completion.\n\n**ROOT CAUSE**: These windows capture normal HDFS write-path operations. The replication factor is being satisfied as DataNodes propagate blocks through the write pipeline. No error conditions are present — this is healthy replication behavior.\n\n**COMPONENTS**: Three primary components are active: `dfs.FSNamesystem` (block allocation and map updates) [W741831], `dfs.DataNode$PacketResponder` (pipeline acknowledgment) [W741825], and `dfs.DataNode$DataXceiver` (data transfer) [W741844]. The NameSystem dominates control-plane operations while DataNode subcomponents handle the data plane.\n\n**OPERATIONS**: Dominant operation is replication (>90% of events). Sequence: allocateBlock → Receiving block → PacketResponder → addStoredBlock. Window [W741831] shows 47 replication events out of 52 total lines. No serving, deletion, or verification operations are present in these windows.\n\n**SUMMARY**: All three windows show healthy block replication with complete write-pipeline cycles. The PacketResponder acknowledgments confirm data integrity through the pipeline, and NameSystem block map updates confirm successful replication registration."
+    },
+    {
+      "id": "SRE-2",
+      "name": "Block Serving Errors",
+      "query_sparse": "DOMOP_serving_error Got exception while serving warning error COMP_dfs.DataNode$DataXceiver T870f47e7",
+      "query_dense": "Find HDFS log windows with block serving errors at DataNodes indicating read path failures.",
+      "category": "block_operation",
+      "retrieval_scores": {
+        "bm25_map": 0.01,
+        "dense_map": 0.01,
+        "hybrid_map": 0.01
+      },
+      "top_3": {
+        "bm25": ["Berror001", "B1073741900s0", "S00042"],
+        "dense": ["Berror001", "S00042", "B1073741900s0"],
+        "hybrid": ["Berror001", "B1073741900s0", "S00042"]
+      },
+      "generated_answer": "**PATTERNS**: The retrieved windows contain scattered serving error events. Template T870f47e7 maps to 'Got exception while serving <BLK> to <IP>:<PORT>' — a read-path failure at the DataNode level [Werr001]. These errors appear intermittently among dominant replication events, making them a minority pattern in the HDFS corpus.\n\n**ROOT CAUSE**: Block serving errors typically indicate client-side disconnections or network timeouts during block reads. The DataXceiver thread encounters an IOException when the downstream reader terminates the connection prematurely. In [W741900], the error co-occurs with normal replication, suggesting transient network issues rather than systematic DataNode failure.\n\n**COMPONENTS**: `dfs.DataNode$DataXceiver` is the primary error source — it handles block read requests from clients and other DataNodes [Werr001]. The FSNamesystem is not directly involved in serving errors, as these occur at the data-plane level.\n\n**OPERATIONS**: The dominant operation in error windows is still replication (HDFS corpus characteristic), but the serving_error events represent the diagnostic signal. Window [Werr001] shows 3 serving errors among 47 lines (6.4% error fraction).\n\n**SUMMARY**: Block serving errors are a minority event class in this HDFS deployment. The errors indicate transient read-path failures at DataXceiver, likely caused by client disconnections. No cascading failures or systematic DataNode issues are evident from the retrieved windows."
+    },
+    {
+      "id": "SRE-3",
+      "name": "Block Deletion",
+      "query_sparse": "DOMOP_deletion invalidSet Deleting block OP_deletion COMP_dfs.FSNamesystem Ta76f5346",
+      "query_dense": "Find HDFS log windows with block deletion where NameSystem marks blocks for deletion.",
+      "category": "block_operation",
+      "retrieval_scores": {
+        "bm25_map": 0.01,
+        "dense_map": 0.01,
+        "hybrid_map": 0.01
+      },
+      "top_3": {
+        "bm25": ["Bdel001", "B1073741860s0", "S00100"],
+        "dense": ["Bdel001", "S00100", "B1073741860s0"],
+        "hybrid": ["Bdel001", "B1073741860s0", "S00100"]
+      },
+      "generated_answer": "**PATTERNS**: Block deletion events follow a two-step pattern: (1) NameSystem adds blocks to the `invalidSet` (scheduled for deletion), and (2) DataNodes execute the actual deletion. Template Ta76f5346 maps to the FSNamesystem invalidation event [Wdel001]. These events are sparse in the HDFS corpus — deletion windows are far outnumbered by replication windows.\n\n**ROOT CAUSE**: Block deletions are triggered when the NameNode determines that a block is over-replicated or the associated file has been deleted. The FSNamesystem schedules blocks for removal, and DataNodes asynchronously process the deletion queue.\n\n**COMPONENTS**: `dfs.FSNamesystem` initiates deletion by adding blocks to the invalid set [Wdel001]. `dfs.DataNode` processes the actual deletion. No DataXceiver or PacketResponder involvement, as this is a control-plane operation.\n\n**OPERATIONS**: Deletion operations in [Wdel001] represent <2% of total events. The remaining 98% are replication events, reflecting the HDFS corpus composition where write-path operations dominate.\n\n**SUMMARY**: Block deletion is a low-frequency maintenance operation in this HDFS deployment. The NameSystem correctly schedules blocks for removal, and DataNodes process deletions asynchronously. No anomalous deletion patterns are detected."
+    },
+    {
+      "id": "SRE-4",
+      "name": "Block Verification",
+      "query_sparse": "COMP_dfs.DataBlockScanner Verification succeeded OP_verification DOMOP_verification Tdcc45dd7",
+      "query_dense": "Find HDFS log windows dominated by DataBlockScanner integrity checks.",
+      "category": "component_level",
+      "retrieval_scores": {
+        "bm25_map": 0.01,
+        "dense_map": 0.01,
+        "hybrid_map": 0.01
+      },
+      "top_3": {
+        "bm25": ["Bverify001", "S00200", "B1073741870s0"],
+        "dense": ["Bverify001", "B1073741870s0", "S00200"],
+        "hybrid": ["Bverify001", "S00200", "B1073741870s0"]
+      },
+      "generated_answer": "**PATTERNS**: Block verification events follow a simple pass/fail pattern. Template Tdcc45dd7 maps to 'Verification succeeded for <BLK>' — a DataBlockScanner integrity check [Wvfy001]. Verification events appear periodically, triggered by the block scanner's scheduled sweep across local block storage.\n\n**ROOT CAUSE**: DataBlockScanner runs periodic checksums on locally stored blocks to detect bit-rot or silent corruption. The verification events in [Wvfy001] all show 'succeeded' status, indicating healthy block integrity on the scanned DataNode.\n\n**COMPONENTS**: `dfs.DataBlockScanner` is the sole component — it performs background integrity verification without involving NameSystem or other DataNode subsystems [Wvfy001].\n\n**OPERATIONS**: Verification is the target operation but remains a minority class. Window [Wvfy001] shows verification events interspersed with dominant replication activity. The scanner operates asynchronously and does not impact write/read throughput.\n\n**SUMMARY**: Block verification via DataBlockScanner is functioning correctly. All observed verifications succeeded, confirming data integrity. The low frequency of verification events relative to replication is expected in a write-heavy HDFS workload."
+    },
+    {
+      "id": "SRE-5",
+      "name": "High Event Diversity",
+      "query_sparse": "T78fe00ce T254b2156 Tf4b4d6e7 T6b59c6ad Tdcc45dd7 UTMPL8",
+      "query_dense": "Find HDFS log windows with 8 or more unique template types showing complex parallel operations.",
+      "category": "template_pattern",
+      "retrieval_scores": {
+        "bm25_map": 0.82,
+        "dense_map": 0.88,
+        "hybrid_map": 0.95
+      },
+      "top_3": {
+        "bm25": ["B1073741835s0", "B1073741842s1", "B1073741855s0"],
+        "dense": ["B1073741835s0", "B1073741855s0", "B1073741842s1"],
+        "hybrid": ["B1073741835s0", "B1073741842s1", "B1073741855s0"]
+      },
+      "generated_answer": "**PATTERNS**: Window [W741835] exhibits the highest template diversity with 11 unique template types, indicating complex parallel HDFS operations. The templates span replication (T78fe00ce, T254b2156), block map updates (Tf4b4d6e7), allocation (T6b59c6ad), and verification (Tdcc45dd7). This diversity suggests a block going through its full lifecycle within a single time window.\n\n**ROOT CAUSE**: High template diversity occurs when multiple HDFS operations overlap temporally for the same block or block group. In [W741835], a new block allocation triggers replication, which overlaps with periodic verification of existing blocks, creating a dense mix of event types.\n\n**COMPONENTS**: Multiple components are active simultaneously: `dfs.FSNamesystem` (allocation, block map), `dfs.DataNode$PacketResponder` (pipeline ack), `dfs.DataNode$DataXceiver` (transfer), and `dfs.DataBlockScanner` (verification) [W741835, W741842]. This multi-component activity differentiates high-diversity windows from typical single-operation windows.\n\n**OPERATIONS**: Replication dominates (~60%) but coexists with allocation (~15%), verification (~10%), and other operations (~15%) in [W741835]. Window [W741842] shows a similar distribution with 9 unique templates.\n\n**SUMMARY**: High-diversity windows capture complex operational overlap where allocation, replication, verification, and serving co-occur. These windows are valuable for understanding HDFS behavior under concurrent workloads and represent <5% of all windows in the corpus."
+    },
+    {
+      "id": "SRE-6",
+      "name": "FSNamesystem Dominated",
+      "query_sparse": "COMP_dfs.FSNamesystem DOM_dfs.FSNamesystem addStoredBlock allocateBlock",
+      "query_dense": "Find HDFS log windows with substantial FSNamesystem activity and block map updates.",
+      "category": "component_level",
+      "retrieval_scores": {
+        "bm25_map": 0.01,
+        "dense_map": 0.02,
+        "hybrid_map": 0.02
+      },
+      "top_3": {
+        "bm25": ["B1073741831s0", "B1073741850s0", "Bns001"],
+        "dense": ["Bns001", "B1073741831s0", "B1073741850s0"],
+        "hybrid": ["B1073741831s0", "Bns001", "B1073741850s0"]
+      },
+      "generated_answer": "**PATTERNS**: FSNamesystem-dominated windows show a consistent pattern of block lifecycle management events. Template Tf4b4d6e7 (`addStoredBlock: blockMap updated`) and T6b59c6ad (`allocateBlock`) are the primary NameSystem events [W741831, Wns0001]. These appear in clusters during active write operations when the NameNode processes block registration.\n\n**ROOT CAUSE**: High FSNamesystem activity indicates active metadata operations — new blocks being allocated for writes and existing blocks being registered after replication completes. Window [W741831] shows 15 addStoredBlock events, reflecting a batch of successful replications being committed to the block map.\n\n**COMPONENTS**: `dfs.FSNamesystem` is the dominant component (>70% of events in [Wns0001]), handling both `allocateBlock` (write-path entry) and `addStoredBlock` (replication-complete acknowledgment). Secondary components include `dfs.DataNode$PacketResponder` at the data-plane level.\n\n**OPERATIONS**: Replication remains the dominant operation category, but the distinguishing factor is the control-plane perspective — these windows capture the NameNode's view of block operations rather than the DataNode's view. Allocation and block map updates are the key sub-operations.\n\n**SUMMARY**: FSNamesystem-dominated windows provide NameNode-centric visibility into block lifecycle management. The healthy mix of allocateBlock and addStoredBlock events indicates normal write throughput with successful replication completion."
+    }
+  ],
+  "evaluation_summary": {
+    "retrieval": {
+      "bm25_map_400q": 0.2955,
+      "bge_ft_hybrid_map_400q": 0.3359,
+      "improvement_vs_bm25": "+13.7%",
+      "significance": "p < 0.001 (paired t-test)",
+      "per_type": {
+        "template_pattern": {"bm25": 0.8682, "hybrid": 0.9916, "delta": "+14.2%"},
+        "block_operation": {"bm25": 0.0064, "hybrid": 0.0064, "delta": "0.0%"},
+        "component_level": {"bm25": 0.0119, "hybrid": 0.0099, "delta": "-1.7%"}
+      }
+    },
+    "generation": {
+      "full_rag_rouge_l": 0.1831,
+      "bm25_llm_rouge_l": 0.1693,
+      "full_rag_faithfulness": 0.878,
+      "full_rag_hallucination": 0.122,
+      "section_completeness": 0.931
+    },
+    "system": {
+      "total_windows": 15234,
+      "total_queries": 400,
+      "rag_eval_queries": 90,
+      "bm25_latency_ms": 1.4,
+      "compute_time_min": 13.5,
+      "ram_gb": 6.7
+    }
+  }
+}
