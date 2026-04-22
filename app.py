@@ -346,6 +346,8 @@ CUSTOM_CSS = """
 
 with gr.Blocks(
     title="Hybrid RAG — HDFS Log Forensics",
+    css=CUSTOM_CSS,
+    theme=gr.themes.Soft(primary_hue="indigo", secondary_hue="purple"),
 ) as demo:
 
     gr.HTML("""
@@ -481,7 +483,4 @@ with gr.Blocks(
 
 
 if __name__ == "__main__":
-    demo.launch(
-        css=CUSTOM_CSS,
-        theme=gr.themes.Soft(primary_hue="indigo", secondary_hue="purple"),
-    )
+    demo.launch()
