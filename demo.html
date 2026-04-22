@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hybrid RAG Demo — HDFS Log Forensics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#060a13;--card:#131b2e;--card2:#1a2340;--border:#1e293b;--accent:#7c3aed;--accent2:#6366f1;--green:#10b981;--blue:#3b82f6;--amber:#f59e0b;--red:#ef4444;--text:#e0e6f0;--text2:#8892a8;--muted:#4a5568}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--text)}
+
+/* Top Bar */
+.top-bar{display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;border-bottom:1px solid var(--border)}
+.top-bar h1{font-size:1.1rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+.top-bar h1 i{color:var(--accent)}
+.top-bar .links{display:flex;gap:1.2rem}
+.top-bar .links a{font-size:.85rem;display:inline-flex;align-items:center;gap:.4rem;color:var(--text2)}
+
+/* Stats Strip */
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:.75rem;padding:1.2rem 2rem;border-bottom:1px solid var(--border)}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:.8rem 1rem;text-align:center;transition:.3s}
+.stat:hover{border-color:var(--accent);transform:translateY(-2px)}
+.stat .val{font-size:1.3rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.stat .label{font-size:.72rem;color:var(--text2);margin-top:.2rem}
+.stat.purple .val{color:var(--accent)}
+.stat.green .val{color:var(--green)}
+.stat.blue .val{color:var(--blue)}
+.stat.amber .val{color:var(--amber)}
+.stat.red .val{color:var(--red)}
+
+/* Tabs */
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 2rem;overflow-x:auto}
+.tab{padding:.9rem 1.5rem;font-size:.875rem;font-weight:500;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;transition:.2s;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* Panels */
+.panel{display:none;padding:1.5rem 2rem}
+.panel.active{display:block}
+
+/* Space Embed */
+.space-frame{width:100%;height:720px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--card)}
+.space-frame iframe{width:100%;height:100%;border:none}
+
+/* Architecture */
+.arch-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:1rem}
+.arch-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.5rem;transition:.3s}
+.arch-card:hover{border-color:var(--accent)}
+.arch-card h3{font-size:.95rem;font-weight:600;margin-bottom:.8rem;display:flex;align-items:center;gap:.5rem}
+.arch-card h3 i{color:var(--accent);font-size:.85rem}
+.arch-card p{font-size:.82rem;color:var(--text2);line-height:1.6}
+.arch-card code{font-family:'JetBrains Mono',monospace;font-size:.75rem;background:var(--card2);padding:.15rem .4rem;border-radius:4px;color:var(--green)}
+
+/* Results Table */
+.results-table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.85rem}
+.results-table th{text-align:left;padding:.7rem 1rem;border-bottom:2px solid var(--border);color:var(--text2);font-weight:600;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em}
+.results-table td{padding:.7rem 1rem;border-bottom:1px solid var(--border)}
+.results-table tr:hover{background:var(--card)}
+.results-table .highlight{color:var(--green);font-weight:700}
+.results-table .best{background:rgba(16,185,129,.08)}
+
+/* Pipeline Flow */
+.pipeline{display:flex;align-items:center;gap:0;margin:1.5rem 0;flex-wrap:wrap;justify-content:center}
+.pipe-step{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:.8rem 1.2rem;text-align:center;min-width:120px;transition:.3s}
+.pipe-step:hover{border-color:var(--accent);transform:scale(1.03)}
+.pipe-step .icon{font-size:1.2rem;margin-bottom:.3rem}
+.pipe-step .name{font-size:.78rem;font-weight:600}
+.pipe-step .detail{font-size:.68rem;color:var(--text2)}
+.pipe-arrow{color:var(--muted);font-size:1rem;padding:0 .3rem}
+
+/* Info chips */
+.info-chips{display:flex;gap:.6rem;margin-bottom:1.2rem;flex-wrap:wrap}
+.chip{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.4rem .8rem;font-family:'JetBrains Mono',monospace;font-size:.75rem;color:var(--text2)}
+.chip strong{color:var(--accent)}
+.chip.green strong{color:var(--green)}
+.chip.blue strong{color:var(--blue)}
+
+.section-title{font-size:1rem;font-weight:600;margin:1.5rem 0 .8rem;display:flex;align-items:center;gap:.5rem}
+.section-title i{color:var(--accent)}
+.note{font-size:.78rem;color:var(--muted);margin-top:.8rem;text-align:center}
+
+@media(max-width:768px){
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .arch-grid{grid-template-columns:1fr}
+  .pipeline{gap:.5rem}
+  .space-frame{height:500px}
+  .tab{padding:.7rem 1rem;font-size:.8rem}
+}
+@media(max-width:480px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .top-bar{flex-direction:column;gap:.5rem}
+}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <h1><i class="fas fa-search-plus"></i> Hybrid RAG — HDFS Log Forensics</h1>
+  <div class="links">
+    <a href="https://github.com/kareemindata/hybrid-rag-log-forensics" target="_blank"><i class="fab fa-github"></i> GitHub</a>
+    <a href="https://kareemindata.github.io"><i class="fas fa-arrow-left"></i> Portfolio</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat purple">
+    <div class="val">0.3359</div>
+    <div class="label">Hybrid MAP@400q</div>
+  </div>
+  <div class="stat green">
+    <div class="val">+13.7%</div>
+    <div class="label">vs BM25 Baseline</div>
+  </div>
+  <div class="stat blue">
+    <div class="val">0.878</div>
+    <div class="label">Faithfulness</div>
+  </div>
+  <div class="stat amber">
+    <div class="val">1.4ms</div>
+    <div class="label">BM25 Latency</div>
+  </div>
+  <div class="stat red">
+    <div class="val">p&lt;0.001</div>
+    <div class="label">Statistical Sig.</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="show(0)"><i class="fas fa-play"></i>&nbsp; Live Demo</div>
+  <div class="tab" onclick="show(1)"><i class="fas fa-sitemap"></i>&nbsp; Architecture</div>
+  <div class="tab" onclick="show(2)"><i class="fas fa-chart-bar"></i>&nbsp; Evaluation</div>
+  <div class="tab" onclick="show(3)"><i class="fas fa-code"></i>&nbsp; Pipeline</div>
+</div>
+
+<!-- Tab 0: Live Demo -->
+<div class="panel active" id="p0">
+  <div class="info-chips">
+    <div class="chip"><strong>BM25</strong> + <strong>BGE-FT</strong> Hybrid Retrieval</div>
+    <div class="chip green"><strong>Qwen2.5-7B</strong> Generation</div>
+    <div class="chip blue"><strong>2M</strong> HDFS Log Lines</div>
+    <div class="chip"><strong>15K+</strong> Document Windows</div>
+  </div>
+  <div class="space-frame">
+    <iframe src="https://kareem-khaled-hybrid-rag-log-forensics.hf.space" loading="lazy" title="Hybrid RAG Demo"></iframe>
+  </div>
+  <p class="note">Explore 6 pre-generated SRE queries or enter custom queries. BM25 retrieval runs live; LLM generation via HF Inference API.</p>
+</div>
+
+<!-- Tab 1: Architecture -->
+<div class="panel" id="p1">
+  <h2 class="section-title"><i class="fas fa-layer-group"></i> System Architecture</h2>
+
+  <div class="pipeline">
+    <div class="pipe-step">
+      <div class="icon">📄</div>
+      <div class="name">HDFS.log</div>
+      <div class="detail">2M lines</div>
+    </div>
+    <div class="pipe-arrow"><i class="fas fa-chevron-right"></i></div>
+    <div class="pipe-step">
+      <div class="icon">🔍</div>
+      <div class="name">Parser</div>
+      <div class="detail">regex-based</div>
+    </div>
+    <div class="pipe-arrow"><i class="fas fa-chevron-right"></i></div>
+    <div class="pipe-step">
+      <div class="icon">📐</div>
+      <div class="name">Templates</div>
+      <div class="detail">parameterize</div>
+    </div>
+    <div class="pipe-arrow"><i class="fas fa-chevron-right"></i></div>
+    <div class="pipe-step">
+      <div class="icon">🪟</div>
+      <div class="name">Windowing</div>
+      <div class="detail">block-ID + sliding</div>
+    </div>
+    <div class="pipe-arrow"><i class="fas fa-chevron-right"></i></div>
+    <div class="pipe-step">
+      <div class="icon">📑</div>
+      <div class="name">Documents</div>
+      <div class="detail">sparse + dense</div>
+    </div>
+    <div class="pipe-arrow"><i class="fas fa-chevron-right"></i></div>
+    <div class="pipe-step">
+      <div class="icon">⚡</div>
+      <div class="name">Retrieval</div>
+      <div class="detail">BM25 + BGE-FT</div>
+    </div>
+    <div class="pipe-arrow"><i class="fas fa-chevron-right"></i></div>
+    <div class="pipe-step">
+      <div class="icon">🤖</div>
+      <div class="name">Qwen2.5-7B</div>
+      <div class="detail">grounded gen.</div>
+    </div>
+  </div>
+
+  <div class="arch-grid">
+    <div class="arch-card">
+      <h3><i class="fas fa-bolt"></i> Layer 1 — Retrieval</h3>
+      <p>
+        <strong>BM25Fast</strong> — sparse retrieval with vocabulary pruning (removes terms in &lt;2 or &gt;95% of docs) and NL enrichment that converts component names like <code>dfs.DataNode$PacketResponder</code> to searchable words. Latency: ~1.4ms/query.<br><br>
+        <strong>BGE-small-v1.5</strong> — dense retrieval fine-tuned on 1,383 HDFS triplets with hard negatives (6 epochs, cosine LR). FAISS IndexFlatIP for exact inner-product search.<br><br>
+        <strong>Adaptive Fusion</strong> — per-query-type alpha calibration. Template queries use dense-heavy (alpha=0.25); block operation queries use sparse-only (alpha=1.0).
+      </p>
+    </div>
+    <div class="arch-card">
+      <h3><i class="fas fa-brain"></i> Layer 2 — Generation</h3>
+      <p>
+        <strong>Qwen2.5-7B-Instruct</strong> with 4-bit NF4 quantization. Greedy decode (<code>do_sample=False</code>, <code>rep_penalty=1.15</code>). Max 512 tokens.<br><br>
+        <strong>Grounded Prompt</strong> — model receives explicit window IDs and must cite them. System prompt forbids inventing block IDs, template codes, or IP addresses not in context.<br><br>
+        <strong>Structured Output</strong> — PATTERNS / ROOT CAUSE / COMPONENTS / OPERATIONS / SUMMARY (250-400 words per analysis).
+      </p>
+    </div>
+    <div class="arch-card">
+      <h3><i class="fas fa-shield-alt"></i> Faithfulness Safeguards</h3>
+      <p>
+        Two-component metric (weight 0.7 semantic + 0.3 literal guard):<br><br>
+        <strong>Semantic</strong> — BGE cosine similarity between answer and context embeddings. Grounded paraphrasing scores 0.6-0.8; fabrication scores 0.2-0.3.<br><br>
+        <strong>Literal Guard</strong> — checks that domain tokens (template IDs <code>T78fe00ce</code>, block IDs <code>blk_*</code>, component codes <code>COMP_*</code>) in the answer exist in the retrieved context.
+      </p>
+    </div>
+    <div class="arch-card">
+      <h3><i class="fas fa-database"></i> Data Pipeline</h3>
+      <p>
+        <strong>Parsing</strong> — regex extraction of date, time, PID, level, component, content from HDFS.log (2M lines, Loghub-V2).<br><br>
+        <strong>Templates</strong> — parameterize variables (<code>&lt;BLK&gt;</code>, <code>&lt;IP&gt;</code>, <code>&lt;PORT&gt;</code>) and assign deterministic template IDs via MD5 hashing.<br><br>
+        <strong>Windowing</strong> — Phase 1 groups by block ID; Phase 2 sliding window (size=80, step=40). Per-operation caps prevent replication monopoly. 15K+ final windows.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- Tab 2: Evaluation -->
+<div class="panel" id="p2">
+  <h2 class="section-title"><i class="fas fa-chart-line"></i> Evaluation Results</h2>
+  <p style="color:var(--text2);font-size:.85rem;margin-bottom:1rem">400-query balanced evaluation (133 per query type) on held-out test set. Statistical significance via paired t-test.</p>
+
+  <h3 class="section-title" style="font-size:.9rem"><i class="fas fa-search"></i> Retrieval Comparison</h3>
+  <table class="results-table">
+    <thead>
+      <tr><th>Method</th><th>MAP@400q</th><th>vs BM25</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>BM25</td><td>0.2955</td><td>baseline</td><td>Pruned vocab, NL-enriched</td></tr>
+      <tr><td>BGE (base)</td><td>0.2939</td><td>-0.5%</td><td>BAAI/bge-small-en-v1.5</td></tr>
+      <tr><td>SBERT</td><td>0.2953</td><td>-0.1%</td><td>all-MiniLM-L6-v2</td></tr>
+      <tr><td>TF-IDF-SVD</td><td>0.3055</td><td>+3.4%</td><td>64 components, 5K features</td></tr>
+      <tr class="best"><td><strong>Hybrid BGE-FT</strong></td><td class="highlight"><strong>0.3359</strong></td><td class="highlight"><strong>+13.7%</strong></td><td>p &lt; 0.001 ***</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="section-title" style="font-size:.9rem;margin-top:1.5rem"><i class="fas fa-robot"></i> Generation Quality (90-query RAG eval)</h3>
+  <table class="results-table">
+    <thead>
+      <tr><th>Metric</th><th>BM25 + LLM</th><th>Full RAG</th><th>Delta</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>ROUGE-L</td><td>0.1693</td><td class="highlight"><strong>0.1831</strong></td><td>+0.0137</td></tr>
+      <tr><td>Faithfulness</td><td>0.886</td><td><strong>0.878</strong></td><td>-0.008</td></tr>
+      <tr><td>Hallucination Rate</td><td>11.4%</td><td>12.2%</td><td>+0.8pp</td></tr>
+      <tr><td>Section Completeness</td><td>94.2%</td><td>93.1%</td><td>-1.1pp</td></tr>
+      <tr><td>Specificity</td><td>0.516</td><td class="highlight"><strong>0.543</strong></td><td>+0.027</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="section-title" style="font-size:.9rem;margin-top:1.5rem"><i class="fas fa-layer-group"></i> Per-Query-Type MAP</h3>
+  <table class="results-table">
+    <thead>
+      <tr><th>Query Type</th><th>BM25</th><th>Hybrid</th><th>Delta</th><th>Alpha</th></tr>
+    </thead>
+    <tbody>
+      <tr class="best"><td>template_pattern</td><td>0.8682</td><td class="highlight">0.9916</td><td>+14.2%</td><td>0.25</td></tr>
+      <tr><td>block_operation</td><td>0.0064</td><td>0.0064</td><td>0.0%</td><td>1.00</td></tr>
+      <tr><td>component_level</td><td>0.0119</td><td>0.0099</td><td>-1.7%</td><td>0.25</td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="text-align:left;margin-top:.6rem">
+    <strong>Note:</strong> block_operation and component_level MAP values are near-zero for ALL methods — a dataset property (95%+ replication events), not a system failure.
+    The +13.7% overall improvement is driven by template_pattern queries, the dominant and most practically useful category.
+  </p>
+</div>
+
+<!-- Tab 3: Pipeline Details -->
+<div class="panel" id="p3">
+  <h2 class="section-title"><i class="fas fa-cogs"></i> Technical Details</h2>
+
+  <div class="arch-grid">
+    <div class="arch-card">
+      <h3><i class="fas fa-graduation-cap"></i> BGE Fine-Tuning</h3>
+      <p>
+        Base: <code>BAAI/bge-small-en-v1.5</code> (33M params)<br>
+        Triplets: <strong>1,383</strong> (8x minority oversampling)<br>
+        Hard negatives: BM25-mined<br>
+        Epochs: 6 · LR: 2e-5 (cosine schedule)<br>
+        Batch: 4 · Max grad norm: 0.5<br>
+        Loss: TripletLoss (margin)
+      </p>
+    </div>
+    <div class="arch-card">
+      <h3><i class="fas fa-random"></i> Multi-Seed Robustness</h3>
+      <p>
+        5 seeds tested (42, 123, 456, 789, 2024):<br><br>
+        BM25: 0.279 &plusmn; 0.033 (Moderate)<br>
+        <strong>BGE-FT: 0.315 &plusmn; 0.034</strong> (Moderate)<br>
+        SBERT: 0.054 &plusmn; 0.020 (Unstable)<br>
+        TF-IDF-SVD: 0.285 &plusmn; 0.037 (Moderate)<br><br>
+        BGE-FT consistently outperforms BM25 across all seeds.
+      </p>
+    </div>
+    <div class="arch-card">
+      <h3><i class="fas fa-server"></i> System Resources</h3>
+      <p>
+        Hardware: Kaggle, Tesla P100 (16GB)<br>
+        Peak RAM: 6.7 GB<br>
+        BM25 latency: ~1.4 ms/query<br>
+        Dense encode: ~50 ms/query<br>
+        LLM generation: ~3s/query<br>
+        Total compute: 13.5 min (full eval)
+      </p>
+    </div>
+    <div class="arch-card">
+      <h3><i class="fas fa-list-check"></i> Enhancement Options</h3>
+      <p>
+        <strong>[A]</strong> Qwen2.5-7B primary LLM<br>
+        <strong>[B]</strong> Greedy decode, rep_penalty=1.15<br>
+        <strong>[C]</strong> Grounded prompt — no phantom IDs<br>
+        <strong>[D]</strong> Balanced 400-query eval<br>
+        <strong>[E]</strong> NL-enriched BM25 vocabulary<br>
+        <strong>[F]</strong> BGE fine-tuning with hard negatives<br>
+        <strong>[G]</strong> Semantic faithfulness metric<br>
+        <strong>[H]</strong> Window-citation prompt
+      </p>
+    </div>
+  </div>
+
+  <h3 class="section-title" style="font-size:.9rem;margin-top:1.5rem"><i class="fas fa-cubes"></i> Tech Stack</h3>
+  <div class="info-chips">
+    <div class="chip"><strong>PyTorch</strong></div>
+    <div class="chip"><strong>FAISS</strong></div>
+    <div class="chip"><strong>sentence-transformers</strong></div>
+    <div class="chip"><strong>Gradio</strong></div>
+    <div class="chip"><strong>scikit-learn</strong></div>
+    <div class="chip green"><strong>BGE-small-v1.5</strong></div>
+    <div class="chip blue"><strong>Qwen2.5-7B</strong></div>
+    <div class="chip"><strong>BM25</strong></div>
+    <div class="chip"><strong>ROUGE</strong></div>
+  </div>
+</div>
+
+<script>
+const tabs=document.querySelectorAll('.tab');
+const panels=document.querySelectorAll('.panel');
+function show(i){
+  tabs.forEach(t=>t.classList.remove('active'));
+  panels.forEach(p=>p.classList.remove('active'));
+  tabs[i].classList.add('active');
+  document.getElementById('p'+i).classList.add('active');
+}
+</script>
+</body>
+</html>
