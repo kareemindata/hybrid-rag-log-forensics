@@ -27,7 +27,7 @@ A five-stage hybrid dense-sparse retrieval pipeline that turns **2M unstructured
 
 ## Results
 
-### Retrieval Method Comparison (400-Query Balanced Eval)
+### Retrieval Method Comparison (201 held-out test queries)
 
 <p align="center">
   <img src="assets/retrieval_comparison.png" alt="Retrieval Method Comparison" width="800">
@@ -39,6 +39,8 @@ A five-stage hybrid dense-sparse retrieval pipeline that turns **2M unstructured
 | BGE (base) | 0.2939 | -0.5% |
 | TF-IDF-SVD | 0.3055 | +3.4% |
 | **Hybrid BGE-FT** | **0.3359** | **+13.7%** (p < 0.001) |
+
+> **Evaluation protocol.** 399 queries were generated from window metadata (133 per type) and split 198 train / 201 test. Training queries were used only for BGE fine-tuning and fusion-weight calibration; every MAP value above is on the **201 held-out test queries**. The gain comes from `template_pattern` queries; `block_operation` and `component_level` sit at the random-ranking level (≈0.008, with ~100 relevant out of 12,620 windows) for every method. Write-up: [what the significance test does and does not show](https://kareemindata.github.io/writing/rag-significance.html).
 
 ### Per-Query-Type Breakdown
 

@@ -22,7 +22,7 @@ Layer 2 — LLM GENERATION
 
 ## Key Results (from notebook)
 
-| Method | MAP@400q | vs BM25 |
+| Method | MAP (201 test q) | vs BM25 |
 |--------|----------|---------|
 | BM25 | 0.2955 | baseline |
 | BGE (base) | 0.2939 | -0.5% |

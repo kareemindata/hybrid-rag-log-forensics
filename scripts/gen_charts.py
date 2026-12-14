@@ -44,8 +44,8 @@ deltas  = ["baseline", "-0.5%", "-0.1%", "+3.4%", "+13.7%"]
 
 fig, ax = plt.subplots(figsize=(10, 5))
 bars = ax.bar(methods, maps, color=colors, width=0.6, edgecolor="none", zorder=3)
-ax.set_ylabel("MAP@400q", fontsize=12, fontweight="bold")
-ax.set_title("Retrieval Method Comparison (400-Query Balanced Eval)", fontsize=14, fontweight="bold", pad=15)
+ax.set_ylabel("MAP (201 held-out queries)", fontsize=12, fontweight="bold")
+ax.set_title("Retrieval Method Comparison (201 Held-Out Test Queries)", fontsize=14, fontweight="bold", pad=15)
 ax.set_ylim(0, 0.40)
 ax.grid(axis="y", linestyle="--", zorder=0)
 ax.axhline(y=0.2955, color=RED, linestyle="--", alpha=0.5, linewidth=1, zorder=2)

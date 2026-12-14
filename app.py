@@ -284,7 +284,7 @@ ARCHITECTURE_MD = """
 
 | Metric | Value |
 |--------|-------|
-| **Hybrid MAP@400q** | 0.3359 (+13.7% vs BM25) |
+| **Hybrid MAP (201 held-out queries)** | 0.3359 (+13.7% vs BM25) |
 | **Statistical Significance** | p < 0.001 (paired t-test) |
 | **ROUGE-L (Full RAG)** | 0.1831 |
 | **Faithfulness** | 0.878 |
@@ -293,7 +293,7 @@ ARCHITECTURE_MD = """
 | **Dataset** | HDFS 2M lines (Loghub-V2) |
 | **LLM** | Qwen2.5-7B-Instruct (4-bit NF4) |
 
-### Retriever Comparison (400-query eval)
+### Retriever Comparison (201 held-out test queries)
 
 | Method | MAP | vs BM25 |
 |--------|-----|---------|
@@ -357,7 +357,7 @@ with gr.Blocks(
 
     # Stats strip
     with gr.Row():
-        gr.HTML('<div class="metric-box"><h3>0.3359</h3><p>Hybrid MAP@400q</p></div>')
+        gr.HTML('<div class="metric-box"><h3>0.3359</h3><p>Hybrid MAP (held-out)</p></div>')
         gr.HTML('<div class="metric-box"><h3>+13.7%</h3><p>vs BM25 Baseline</p></div>')
         gr.HTML('<div class="metric-box"><h3>0.878</h3><p>Faithfulness Score</p></div>')
         gr.HTML('<div class="metric-box"><h3>1.4ms</h3><p>BM25 Latency</p></div>')
@@ -430,7 +430,7 @@ with gr.Blocks(
 
         # Tab 4: Evaluation
         with gr.Tab("Evaluation Results", id="eval"):
-            gr.Markdown("## Full Evaluation Results (400-query balanced eval)\n")
+            gr.Markdown("## Full Evaluation Results (201 held-out test queries)\n")
 
             ret = EVAL_SUMMARY["retrieval"]
             gen = EVAL_SUMMARY["generation"]
@@ -441,7 +441,7 @@ with gr.Blocks(
 
 | Metric | BM25 | Hybrid (BGE-FT) | Delta |
 |--------|------|-----------------|-------|
-| **MAP@400q** | {ret['bm25_map_400q']} | **{ret['bge_ft_hybrid_map_400q']}** | **{ret['improvement_vs_bm25']}** |
+| **MAP (201 test q)** | {ret['bm25_map_400q']} | **{ret['bge_ft_hybrid_map_400q']}** | **{ret['improvement_vs_bm25']}** |
 | Significance | — | — | {ret['significance']} |
 
 #### Per-Query-Type Breakdown

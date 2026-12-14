@@ -5,18 +5,18 @@
 | Parameter | Value |
 |-----------|-------|
 | Dataset | HDFS.log (2M lines, Loghub-V2) |
-| Total windows | 15,234 |
-| Total queries | 400 (balanced: 133/133/134 per type) |
+| Total windows | 12,620 |
+| Total queries | 399 generated from window metadata (133 per type) |
 | Train/test split | 50/50 (198 train, 201 test) |
 | RAG evaluation queries | 90 (30 per type) |
 | Hardware | Kaggle, Tesla P100, 16GB RAM |
 | Total compute time | 13.5 min |
 
-## 1. Retrieval Performance (400-query balanced eval)
+## 1. Retrieval Performance (201 held-out test queries)
 
 ### All Retrievers Comparison
 
-| Method | MAP@400q | vs BM25 |
+| Method | MAP (201 test q) | vs BM25 |
 |--------|----------|---------|
 | BM25 | 0.2955 | baseline |
 | BGE (base) | 0.2939 | -0.5% |
@@ -24,7 +24,7 @@
 | TF-IDF-SVD | 0.3055 | +3.4% |
 | **BGE-FT (hybrid)** | **0.3359** | **+13.7%** |
 
-**Statistical significance**: Hybrid vs BM25, p < 0.001 (paired t-test, 400 queries)
+**Statistical significance**: Hybrid vs BM25, p < 0.001 (paired t-test, 201 held-out test queries; the 198 training queries are used only for fine-tuning and fusion-weight calibration)
 
 ### Per-Query-Type Breakdown
 
@@ -38,7 +38,8 @@
 > are near-zero for ALL retrieval methods — not a system design failure but a dataset property.
 > 95%+ of HDFS log lines are replication events, making block_operation and component_level
 > document windows near-identical in content. No retrieval system can discriminate between
-> documents that look the same. The +13.7% overall MAP improvement is driven by template_pattern
+> documents that look the same. For reference, ranking at random would score about 0.008 MAP
+> (~100 relevant windows out of 12,620), so both types are at chance level for every method. The +13.7% overall MAP improvement is driven by template_pattern
 > queries, which is the dominant and most practically useful query type in this corpus.
 
 ### Multi-Seed Robustness (5 seeds)
@@ -91,7 +92,7 @@ The ROUGE-L improvement (+0.0137) confirms the generated answers are more releva
 | A | Qwen2.5-7B-Instruct (4-bit NF4) as primary LLM | Analytical 250-500w output |
 | B | Greedy decode (do_sample=False, rep_penalty=1.15) | Deterministic, reduced repetition |
 | C | Grounded prompt — no phantom identifier requests | Prevents hallucinated block IDs |
-| D | Balanced 400-query eval (100/100/100 per type) | Fair evaluation |
+| D | Balanced query set (133 per type), 50/50 train/test split | Fair evaluation |
 | E | Sparse vocab enriched with NL component/op words | Better BM25 recall for semantic queries |
 | F | BGE fine-tuning: 1383 triplets, 6 epochs, hard negatives | +13.7% MAP |
 | G | Semantic faithfulness (BGE cosine + literal guard) | 0.878 faithfulness |
